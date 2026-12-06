@@ -53,3 +53,28 @@ test('only one of two tabs can save with the same ETag', async ({ page, storage,
   expect((await save('*')).status).toBe(412);
   expect((await fileRequest(tab, url)).status).toBe(404);
 });
+
+test('create-only PUT preserves the first attachment when two tabs race', async ({ page, storage, context }) => {
+  const url = storage.root + 'files/images/photo.bin';
+  const headers = { 'If-None-Match': '*' };
+  const tab = await context.newPage();
+  await tab.goto('/v2/');
+  const bodies = [[0, 128, 255], [1, 129, 254]];
+
+  const uploads = await Promise.all([
+    fileRequest(page, url, 'PUT', bodies[0], headers),
+    fileRequest(tab, url + '?tab=2', 'PUT', bodies[1], headers),
+  ]);
+  expect(uploads.map(upload => upload.status).sort()).toEqual([201, 412]);
+  const winner = uploads.findIndex(upload => upload.status === 201);
+  const tag = uploads[winner].headers.etag;
+  expect(tag).toMatch(/^".+"$/);
+  expect((await fileRequest(tab, url, 'PUT', [42], headers)).status).toBe(412);
+  expect(await fileRequest(page, url)).toMatchObject({
+    status: 200, headers: { etag: tag }, bytes: bodies[winner],
+  });
+
+  const retryUrl = storage.root + 'files/images/photo-2.bin';
+  expect((await fileRequest(tab, retryUrl, 'PUT', bodies[1 - winner], headers)).status).toBe(201);
+  expect(await fileRequest(page, retryUrl)).toMatchObject({ status: 200, bytes: bodies[1 - winner] });
+});

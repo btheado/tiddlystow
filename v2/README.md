@@ -23,6 +23,8 @@ worker will save files PUT by the TiddlyWiki saver and then later load these fil
 
 Since it works at the HTTP layer, it is "invisible" to the TiddlyWiki files and should work with any TiddlyWiki single file instance.
 
+Uploaders can send `If-None-Match: *` on a file `PUT` to create a file only when the path is available. TiddlyStow creates missing parent folders and returns `201 Created` with the new `ETag`. If the path is already occupied, it returns `412 Precondition Failed` and the uploader can retry with another filename.
+
 Two flavors of local file saving are supported
 
 - [Browser external files](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system#working_with_files_using_the_file_system_access_api) - only supported by Chrome and Edge desktop browsers

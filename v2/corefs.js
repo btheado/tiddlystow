@@ -191,7 +191,8 @@ const handleGetFile = async (dirHandle, pathSegments, request) => {
 const handlePutFile = async (dirHandle, pathSegments, request) => {
   const fileName = pathSegments.join('/');
   const ifMatch = request.headers.get('If-Match');
-  const conflict = () => createResponse(null, { status: 412, statusText: 'Precondition Failed' });
+  const createOnly = request.headers.get('If-None-Match') === '*';
+  const preconditionFailed = () => createResponse(null, { status: 412, statusText: 'Precondition Failed' });
   try {
     const contentType = request.headers.get('Content-Type');
     const content = contentType?.includes('text/') ? await request.text() : await request.arrayBuffer();
@@ -200,21 +201,27 @@ const handlePutFile = async (dirHandle, pathSegments, request) => {
     // so those saves also serialize the check, write, and read of the new ETag.
     const lockName = 'tiddlystow:put:' + pathSegments.at(-1).normalize().toLowerCase();
     return await navigator.locks.request(lockName, async () => {
+      if (createOnly && (ifMatch !== null || await getPathKind(dirHandle, pathSegments) !== null)) {
+        return preconditionFailed();
+      }
       const fileHandle = await getFileHandleForPath(dirHandle, pathSegments, ifMatch === null);
       if (ifMatch !== null && ifMatch !== '*') {
         const current = fileETag(await fileHandle.getFile());
         if (!ifMatch.split(',').some(tag => tag.trim() === current)) {
-          return conflict();
+          return preconditionFailed();
         }
       }
       const writable = await fileHandle.createWritable();
       await writable.write(content);
       await writable.close();
-      return createResponse(null, { headers: { ETag: fileETag(await fileHandle.getFile()) } });
+      const headers = { ETag: fileETag(await fileHandle.getFile()) };
+      return createOnly
+        ? createResponse(null, { status: 201, statusText: 'Created', headers })
+        : createResponse(null, { headers });
     });
   } catch (error) {
     if (ifMatch !== null && error.name === 'NotFoundError') {
-      return conflict();
+      return preconditionFailed();
     }
     console.error('Error saving file:', error);
     return createResponse(`Error saving file '${fileName}: ${error}'.`, {
