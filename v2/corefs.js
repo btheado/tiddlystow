@@ -135,21 +135,44 @@ async function getPathKind(baseDirHandle, pathSegments) {
   }
 }
 
-const handleGetFile = async (dirHandle, pathSegments, headersOnly = false) => {
+function getFileResponse(file, request) {
+  const headers = {
+    'Content-Type': file.type || 'text/html',
+    'Content-Length': file.size,
+    'Accept-Ranges': 'bytes'
+  };
+  if (request.method === 'HEAD') {
+    return createResponse(null, { headers });
+  }
+
+  // Serve single byte ranges. Without a validator we cannot honor If-Range.
+  const range = /^bytes=(\d*)-(\d*)$/i.exec(request.headers.get('Range'));
+  if (!range || (!range[1] && !range[2]) || request.headers.has('If-Range')) {
+    return createResponse(file, { headers });
+  }
+  const [, first, last] = range;
+  if (first && last && Number(first) > Number(last)) {
+    return createResponse(file, { headers });
+  }
+
+  const start = first ? Number(first) : Math.max(0, file.size - Number(last));
+  if (start >= file.size) {
+    headers['Content-Range'] = `bytes */${file.size}`;
+    headers['Content-Length'] = 0;
+    return createResponse(null, { status: 416, statusText: 'Range Not Satisfiable', headers });
+  }
+  const end = first && last ? Math.min(Number(last), file.size - 1) : file.size - 1;
+  headers['Content-Range'] = `bytes ${start}-${end}/${file.size}`;
+  headers['Content-Length'] = end - start + 1;
+  return createResponse(file.slice(start, end + 1), { status: 206, statusText: 'Partial Content', headers });
+}
+
+const handleGetFile = async (dirHandle, pathSegments, request) => {
   const fileName = pathSegments.join('/');
   try {
     const fileHandle = await getFileHandleForPath(dirHandle, pathSegments);
     const file = await fileHandle.getFile();
-    const contents = headersOnly ? null :
-      (file.type.startsWith('text/') ? await file.text() : await file.arrayBuffer());
-
-    // Create a 200 response from the contents of the file handle
-    return createResponse(contents, {
-      headers: {
-        "Content-Type": file.type || "text/html",
-        "Content-Length": file.size
-      }
-    });
+    return getFileResponse(file, request);
   } catch (error) {
     // Handle other errors
     console.error('Error accessing file:', error);
@@ -484,7 +507,7 @@ async function handleFileRequest(request, baseDirHandle, pathSegments = [], { is
         });
       }
       if (pathKind === 'file') {
-        return handleGetFile(baseDirHandle, pathSegments, method === 'HEAD');
+        return handleGetFile(baseDirHandle, pathSegments, request);
       }
       return createResponse(getWikiCreatorHtml(pathSegments.join('/')), {
         status: 404,
