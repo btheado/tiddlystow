@@ -135,19 +135,24 @@ async function getPathKind(baseDirHandle, pathSegments) {
   }
 }
 
+function fileETag(file) {
+  return `"${file.lastModified}-${file.size}"`;
+}
+
 function getFileResponse(file, request) {
   const headers = {
     'Content-Type': file.type || 'text/html',
     'Content-Length': file.size,
-    'Accept-Ranges': 'bytes'
+    'Accept-Ranges': 'bytes',
+    'ETag': fileETag(file)
   };
   if (request.method === 'HEAD') {
     return createResponse(null, { headers });
   }
 
-  // Serve single byte ranges. Without a validator we cannot honor If-Range.
+  const ifRange = request.headers.get('If-Range');
   const range = /^bytes=(\d*)-(\d*)$/i.exec(request.headers.get('Range'));
-  if (!range || (!range[1] && !range[2]) || request.headers.has('If-Range')) {
+  if (!range || (!range[1] && !range[2]) || (ifRange !== null && ifRange !== headers.ETag)) {
     return createResponse(file, { headers });
   }
   const [, first, last] = range;
@@ -185,16 +190,32 @@ const handleGetFile = async (dirHandle, pathSegments, request) => {
 };
 const handlePutFile = async (dirHandle, pathSegments, request) => {
   const fileName = pathSegments.join('/');
+  const ifMatch = request.headers.get('If-Match');
+  const conflict = () => createResponse(null, { status: 412, statusText: 'Precondition Failed' });
   try {
-    const fileHandle = await getFileHandleForPath(dirHandle, pathSegments, true);
-    const writable = await fileHandle.createWritable();
     const contentType = request.headers.get('Content-Type');
     const content = contentType?.includes('text/') ? await request.text() : await request.arrayBuffer();
 
-    await writable.write(content);
-    await writable.close();
-    return createResponse(null, { status: 200 });
+    // The same file can be reached through different mounts. Lock by basename
+    // so those saves also serialize the check, write, and read of the new ETag.
+    const lockName = 'tiddlystow:put:' + pathSegments.at(-1).normalize().toLowerCase();
+    return await navigator.locks.request(lockName, async () => {
+      const fileHandle = await getFileHandleForPath(dirHandle, pathSegments, ifMatch === null);
+      if (ifMatch !== null && ifMatch !== '*') {
+        const current = fileETag(await fileHandle.getFile());
+        if (!ifMatch.split(',').some(tag => tag.trim() === current)) {
+          return conflict();
+        }
+      }
+      const writable = await fileHandle.createWritable();
+      await writable.write(content);
+      await writable.close();
+      return createResponse(null, { headers: { ETag: fileETag(await fileHandle.getFile()) } });
+    });
   } catch (error) {
+    if (ifMatch !== null && error.name === 'NotFoundError') {
+      return conflict();
+    }
     console.error('Error saving file:', error);
     return createResponse(`Error saving file '${fileName}: ${error}'.`, {
       status: 500,
