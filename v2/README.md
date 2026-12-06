@@ -27,3 +27,16 @@ Two flavors of local file saving are supported
 
 - [Browser external files](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system#working_with_files_using_the_file_system_access_api) - only supported by Chrome and Edge desktop browsers
 - [Browser internal files](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system#how_does_the_opfs_solve_such_problems) (OPFS) - supported by all major browsers
+
+## Running the v2 browser tests
+
+From the repository root, run the following with Node.js 22 LTS and npm installed.
+
+```sh
+cd tests/v2
+npm ci
+npx playwright install chromium firefox
+npm test
+```
+
+The suite starts a local static server on a temporary port and exercises the production service worker at `/v2/`. It tests browser storage in Chromium and Firefox and mounts a temporary host directory in Chromium. Each test uses its own browser profile. To run one project or spec, use a command such as `npm test -- byte-ranges.spec.js --project=firefox-opfs`.
