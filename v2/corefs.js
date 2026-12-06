@@ -483,8 +483,9 @@ async function fileExists(directoryHandle, pathSegments) {
         await getFileHandleForPath(directoryHandle, pathSegments, false);
         return true; // File exists
     } catch (error) {
-        if (error.name === 'NotFoundError') {
-            return false; // File does not exist
+        // getFileHandle throws TypeMismatchError when the entry is a directory.
+        if (error.name === 'NotFoundError' || error.name === 'TypeMismatchError') {
+            return false;
         }
         throw error; // Rethrow unexpected errors
     }
