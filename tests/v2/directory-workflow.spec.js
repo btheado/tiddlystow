@@ -34,3 +34,45 @@ test('redirects a directory URL to its trailing-slash form', async ({ page, stor
   await expect(page).toHaveURL(url + '/');
   expect(response.status()).toBe(200);
 });
+
+test('an attachment PUT relative to a wiki creates missing parent directories', async ({ page, storage }) => {
+  const wiki = storage.root + 'wiki.html';
+  const directory = storage.root + 'files/images/';
+  const attachment = directory + 'photo.bin';
+  const bytes = [0, 128, 255];
+  expect((await fileRequest(page, wiki, 'PUT', '<h1>Attachment wiki</h1>')).status).toBe(200);
+  await page.goto(wiki);
+  expect((await fileRequest(page, directory)).status).toBe(404);
+
+  expect((await fileRequest(page, 'files/images/photo.bin', 'PUT', bytes)).status).toBe(200);
+  expect(await fileRequest(page, attachment)).toMatchObject({ status: 200, bytes });
+  await page.goto(storage.root);
+  await page.getByRole('link', { name: 'files/', exact: true }).click();
+  await page.getByRole('link', { name: 'images/', exact: true }).click();
+  await expect(page).toHaveURL(directory);
+  await expect(page.getByRole('link', { name: 'photo.bin', exact: true })).toBeVisible();
+});
+
+test('Create Wiki round-trips URL-sensitive filename characters', async ({ page, storage }) => {
+  // Chromium's native filesystem rejects question marks even on Linux.
+  const title = storage.directory ? 'Notes %2F #1' : 'Notes %2F ? #1';
+  const name = title + '.html';
+  const encodedName = storage.directory ? 'Notes%20%252F%20%231.html' : 'Notes%20%252F%20%3F%20%231.html';
+  const url = storage.root + encodedName;
+  await page.goto(storage.root);
+  const input = page.getByRole('textbox', { name: 'New wiki path or name' });
+  await input.fill(title);
+  await input.press('Enter');
+  await expect(page).toHaveURL(url);
+
+  await page.getByLabel('Upload TiddlyWiki file').setInputFiles({
+    name: 'source.html',
+    mimeType: 'text/html',
+    buffer: Buffer.from('<h1>Special filename</h1>'),
+  });
+  await expect(page.getByRole('heading', { name: 'Special filename' })).toBeVisible();
+  await page.goto(storage.root);
+  await page.getByRole('link', { name, exact: true }).click();
+  await expect(page).toHaveURL(url);
+  await expect(page.getByRole('heading', { name: 'Special filename' })).toBeVisible();
+});
