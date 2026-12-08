@@ -2,6 +2,37 @@ const { test, expect, fileRequest } = require('./fixtures');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
+test('the directory permission page shows unsuccessful requests and reloads on grant', async ({ page, storage }) => {
+  // Show the permission page once, then let the real grant serve the directory on reload.
+  const [worker] = page.context().serviceWorkers();
+  await worker.evaluate(() => {
+    FileSystemDirectoryHandle.prototype.queryPermission = async () => {
+      delete FileSystemDirectoryHandle.prototype.queryPermission;
+      return 'prompt';
+    };
+  });
+  await fs.writeFile(path.join(storage.directory, 'existing.html'), 'from disk');
+  await page.goto(storage.root);
+  await page.evaluate(() => {
+    const results = ['prompt', 'denied', new DOMException('Request failed', 'SecurityError'), 'granted'];
+    FileSystemDirectoryHandle.prototype.requestPermission = async ({ mode }) => {
+      if (mode !== 'readwrite') throw new Error('Expected a read/write permission request');
+      const result = results.shift();
+      if (result instanceof Error) throw result;
+      return result;
+    };
+  });
+
+  const button = page.getByRole('button', { name: 'Request directory permission' });
+  for (const result of ['prompt', 'denied', 'SecurityError: Request failed']) {
+    await button.click();
+    await expect(page.getByRole('status')).toContainText(result);
+  }
+  await button.click();
+  await expect(page.getByRole('link', { name: 'existing.html' })).toBeVisible();
+  expect(await page.evaluate(() => performance.getEntriesByType('navigation')[0].type)).toBe('reload');
+});
+
 test('a legacy directory appears as a named mount and disconnect preserves its files', async ({ page, storage }) => {
   await fs.writeFile(path.join(storage.directory, 'existing.html'), 'from disk');
   await page.goto('/v2/e/');

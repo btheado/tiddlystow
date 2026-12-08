@@ -6,7 +6,12 @@ async function runNativeFsAction() {
     await idbKeyval.set(idbKey, dirHandle);
   } else if (actionFunction === 'requestDirectoryPermission') {
     const dirHandle = await idbKeyval.get(idbKey);
-    await dirHandle.requestPermission({ mode: 'readwrite' });
+    const permission = await dirHandle.requestPermission({ mode: 'readwrite' });
+    if (permission !== 'granted') {
+      document.getElementById('nativeFsActionStatus').textContent =
+        `The browser reported “${permission}” for read/write access to this directory. You can request permission again.`;
+      return;
+    }
   } else {
     throw new Error(`Unknown native fs action: ${actionFunction}`);
   }
@@ -17,6 +22,7 @@ async function runNativeFsAction() {
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('nativeFsActionButton').addEventListener('click', () => {
     runNativeFsAction().catch((error) => {
+      document.getElementById('nativeFsActionStatus').textContent = String(error);
       console.error('Native FS action failed:', error);
     });
   });

@@ -125,6 +125,7 @@ function getNativeFSTemplateHtml(title, buttonText, actionFunction, idbKey) {
       <div class="container">
         <div class="message">${escapeHtml(title)}</div>
         <button id="nativeFsActionButton" type="button">${escapeHtml(buttonText)}</button>
+        <div id="nativeFsActionStatus" role="status"></div>
       </div>
     `,
     scripts: ['idbKeyval.js', 'scripts/nativefs-page.js']
