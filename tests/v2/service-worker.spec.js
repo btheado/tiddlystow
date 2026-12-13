@@ -1,3 +1,4 @@
+const { firefox } = require('@playwright/test');
 const { test, expect, fileRequest } = require('./fixtures');
 
 test('accepting an update reloads the page and preserves a saved wiki offline', async ({ page, storage, server }) => {
@@ -53,4 +54,23 @@ test('a missing template fails only the affected page online and offline', async
   await server.stop();
   await openDirectory();
   expect((await fileRequest(page, url)).bytes).toEqual([...Buffer.from('saved')]);
+});
+
+test('explains blocked storage on direct wiki links in Firefox private windows', async ({ browserName, baseURL }) => {
+  test.skip(browserName !== 'firefox');
+  const browser = await firefox.launch({ firefoxUserPrefs: { 'browser.privatebrowsing.autostart': true } });
+  try {
+    const page = await browser.newPage({ baseURL });
+    await page.goto('/v2/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    await expect(page.getByRole('link', { name: 'Browser Storage' })).toBeVisible();
+    expect((await page.goto('/v2/i/wiki.html')).status()).toBe(403);
+    await expect(page.getByRole('heading')).toHaveText('Browser storage unavailable');
+    await expect(page.getByText(/private window.*regular window/)).toBeVisible();
+    expect(await fileRequest(page, '/v2/i/')).toMatchObject({ status: 403, bytes: [] });
+    await page.getByRole('link', { name: 'Return to TiddlyStow' }).click();
+    await expect(page).toHaveURL(baseURL + '/v2/');
+  } finally {
+    await browser.close();
+  }
 });

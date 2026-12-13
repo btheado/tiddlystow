@@ -6,7 +6,15 @@ async function opfs({ request, key, parts, page }) {
     return page('persist', { notice, next: url.href }, 403);
   }
 
-  const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(key, { create: true });
+  let root;
+  try {
+    const directory = await navigator.storage.getDirectory();
+    root = await directory.getDirectoryHandle(key, { create: true });
+  } catch (error) {
+    // Firefox private windows expose getDirectory but deny access when called.
+    if (error.name !== 'SecurityError' && error.name !== 'NotAllowedError') throw error;
+    return page ? page('blocked', {}, 403) : empty(403);
+  }
   const response = await browse(request, root, parts, page, { notice });
   // Never replace an attachment, range response or API read with a prompt.
   if (page && response.status === 200 && response.headers.has('ETag') &&

@@ -7,6 +7,7 @@ const pages = {
   wiki: ['Create TiddlyWiki', 'wiki-creator'],
   permission: ['Directory permission', 'nativefs'],
   missing: ['Directory not found', 'nativefs'],
+  blocked: ['Browser storage unavailable', 'opfs'],
   persist: ['Protect browser storage', 'opfs']
 };
 const assets = [
