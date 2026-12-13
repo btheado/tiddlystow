@@ -1,0 +1,34 @@
+<nav class="breadcrumbs" aria-label="Breadcrumbs"></nav>
+<p class="warning-message" hidden>Storage is unprotected. <a href="?request_eviction_protection">Request eviction protection</a></p>
+<div class="create-actions">
+  <section class="create-panel">
+    <h2>Create Wiki</h2>
+    <form class="create-form" id="wiki">
+      <div class="input-wrapper">
+        <input name="path" required autofocus placeholder="New wiki path or name" aria-label="New wiki path or name">
+        <span class="file-extension">.html</span>
+      </div>
+      <button>Create</button>
+    </form>
+  </section>
+  <section class="create-panel">
+    <h2>Create Directory</h2>
+    <form class="create-form" id="folder">
+      <div class="input-wrapper">
+        <input name="path" required placeholder="New directory path or name" aria-label="New directory path or name">
+      </div>
+      <button>Create</button>
+    </form>
+  </section>
+</div>
+<ul class="file-items"></ul>
+<template>
+  <li class="file-item">
+    <div class="file-info"><a class="file-link"></a> <span class="file-size"></span></div>
+    <div class="file-actions">
+      <button class="download-btn">Export</button>
+      <button class="delete-btn">Delete</button>
+    </div>
+  </li>
+</template>
+<button class="disconnect-button" hidden>Disconnect Directory</button>

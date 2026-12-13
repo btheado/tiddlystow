@@ -15,12 +15,11 @@
 
     const wrapper = document.createElement('div');
     wrapper.className = 'sw-update hidden';
-    wrapper.innerHTML = `
-      <div class="sw-update__message">A site update is available.</div>
-      <button type="button" class="sw-update__button">Update now</button>
-    `;
-
-    const button = wrapper.querySelector('.sw-update__button');
+    wrapper.append('A site update is available. ');
+    const button = document.createElement('button');
+    button.className = 'sw-update__button';
+    button.textContent = 'Update now';
+    wrapper.append(button);
     button.addEventListener('click', () => {
       if (!currentRegistration?.waiting) {
         return;

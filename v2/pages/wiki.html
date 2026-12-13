@@ -1,0 +1,37 @@
+<div class="container">
+  <h1>Create TiddlyWiki</h1>
+  <p>The file <strong>'<span id="name"></span>'</strong> doesn't exist yet.</p>
+
+  <div class="section">
+    <h2>Create from template</h2>
+    <p>Start with an official TiddlyWiki template:</p>
+    <ul class="button-list">
+      <li><button type="button" data-url="https://tiddlywiki.com/empty.html" aria-label="Create from empty TiddlyWiki template">Latest release</button></li>
+      <li><button type="button" data-url="https://tiddlywiki.com/prerelease/empty.html" aria-label="Create from TiddlyWiki prerelease template">Prerelease Version</button></li>
+    </ul>
+    <div class="custom-template">
+      <label for="templateUrlInput">Or load a template from a custom URL:</label>
+      <form class="custom-template-form" id="customTemplate">
+        <input
+          type="url" required
+          id="templateUrlInput"
+          placeholder="https://example.com/template.html"
+          aria-label="Custom template URL"
+        >
+        <button type="submit" id="loadTemplateButton">Load URL</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Upload existing TiddlyWiki</h2>
+    <p>Upload a TiddlyWiki file from your computer:</p>
+    <div class="file-input-wrapper">
+      <input type="file" id="fileInput" accept=".html,.htm" aria-label="Upload TiddlyWiki file">
+      <p><small>Select an HTML file containing a TiddlyWiki</small></p>
+    </div>
+  </div>
+
+  <div id="status-message"></div>
+</div>
+<script src="{{base}}scripts/wiki-creator.js"></script>

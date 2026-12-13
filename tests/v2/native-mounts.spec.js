@@ -56,3 +56,23 @@ test('an external file edit invalidates a previously read ETag', async ({ page, 
   expect(save.status).toBe(412);
   expect(await fs.readFile(file, 'utf8')).toBe('changed by an external editor');
 });
+
+test('upgrading saved v2 mounts preserves bookmarked slugs', async ({ page, storage }) => {
+  const bookmark = '/v2/e/@mount-2/';
+  await fs.writeFile(path.join(storage.directory, 'existing.html'), 'from disk');
+  await page.evaluate(async () => {
+    const key = '#v2#e';
+    const handle = await idbKeyval.get(key);
+    await idbKeyval.set(key + '?mounts', [{ name: handle.name, slug: 'mount-2' }]);
+    await idbKeyval.set(key + '?mount:mount-2', handle);
+    await idbKeyval.set(key + '?default-mount', 'mount-2');
+    await idbKeyval.del(key);
+  });
+
+  const response = await fileRequest(page, bookmark + 'existing.html');
+  expect(Buffer.from(response.bytes).toString()).toBe('from disk');
+  await page.goto('/v2/e/');
+  await expect(page.getByRole('link', { name: 'mount', exact: true })).toHaveAttribute('href', './@mount-2/');
+  expect((await fileRequest(page, bookmark, 'DELETE')).status).toBe(204);
+  expect((await fileRequest(page, bookmark)).status).toBe(404);
+});
