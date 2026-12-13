@@ -66,3 +66,23 @@ test('a second route can serve files with the page renderer disabled', async ({ 
   await page.goto(url);
   await expect(page.getByRole('heading')).toHaveText('Separate root');
 });
+
+test('rejected mutations leave directories and their contents intact', async ({ page, storage }) => {
+  const root = storage.root;
+  const folder = root + 'notes/';
+  const file = folder + 'wiki.html';
+  expect((await fileRequest(page, root, 'PUT', '')).status).toBe(400);
+  expect((await fileRequest(page, file, 'PUT', 'original')).status).toBe(200);
+  expect((await fileRequest(page, root + 'notes', 'PUT', 'x', { 'If-None-Match': '*' })).status).toBe(412);
+  expect((await fileRequest(page, root + 'notes', 'PUT', 'x')).status).toBe(409);
+  expect((await fileRequest(page, file, 'PUT', 'x', { 'If-Match': '*', 'If-None-Match': '*' })).status).toBe(412);
+  expect((await fileRequest(page, root + 'absent/file', 'PUT', 'x', { 'If-Match': '*' })).status).toBe(412);
+  expect((await fileRequest(page, root + 'absent/')).status).toBe(404);
+  expect((await fileRequest(page, folder, 'DELETE')).status).toBe(409);
+  expect((await fileRequest(page, file)).bytes).toEqual([...Buffer.from('original')]);
+  expect((await fileRequest(page, file, 'DELETE')).status).toBe(204);
+  expect((await fileRequest(page, folder, 'DELETE')).status).toBe(204);
+  expect((await fileRequest(page, folder)).status).toBe(404);
+  // DELETE on a native mount root intentionally disconnects it.
+  if (!storage.directory) expect((await fileRequest(page, root, 'DELETE')).status).toBe(400);
+});

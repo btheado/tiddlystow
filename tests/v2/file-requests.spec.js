@@ -78,3 +78,36 @@ test('create-only PUT preserves the first attachment when two tabs race', async 
   expect((await fileRequest(tab, retryUrl, 'PUT', bodies[1 - winner], headers)).status).toBe(201);
   expect(await fileRequest(page, retryUrl)).toMatchObject({ status: 200, bytes: bodies[1 - winner] });
 });
+
+test('failed saves preserve the previous bytes and allow a retry', async ({ page, storage, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Worker evaluation requires Chromium');
+  const url = storage.root + 'recover.html';
+  const original = 'previous revision';
+  const saved = await fileRequest(page, url, 'PUT', original);
+  expect(saved.status).toBe(200);
+  const headers = { 'If-Match': saved.headers.etag };
+  const [worker] = page.context().serviceWorkers();
+  for (const [method, error, status] of [
+    ['createWritable', 'NotAllowedError', 403],
+    ['write', 'QuotaExceededError', 500],
+    ['close', 'UnknownError', 500],
+  ]) {
+    await worker.evaluate(({ method, error }) => {
+      const prototype = method === 'createWritable'
+        ? FileSystemFileHandle.prototype : FileSystemWritableFileStream.prototype;
+      const original = prototype[method];
+      prototype[method] = async function () {
+        prototype[method] = original;
+        // Discard the temporary file as a failed stream would, even after write succeeded.
+        if (method !== 'createWritable') await this.abort();
+        throw new DOMException('Simulated ' + method + ' failure', error);
+      };
+    }, { method, error });
+    expect((await fileRequest(page, url, 'PUT', 'replacement', headers)).status, method).toBe(status);
+    expect(await fileRequest(page, url)).toMatchObject({
+      status: 200, headers: { etag: saved.headers.etag }, bytes: [...Buffer.from(original)],
+    });
+  }
+  expect((await fileRequest(page, url, 'PUT', 'retry', headers)).status).toBe(200);
+  expect((await fileRequest(page, url)).bytes).toEqual([...Buffer.from('retry')]);
+});

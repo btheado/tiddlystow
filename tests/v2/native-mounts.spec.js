@@ -76,3 +76,70 @@ test('upgrading saved v2 mounts preserves bookmarked slugs', async ({ page, stor
   expect((await fileRequest(page, bookmark, 'DELETE')).status).toBe(204);
   expect((await fileRequest(page, bookmark)).status).toBe(404);
 });
+
+test('mount registry methods, redirects and missing bookmarks', async ({ page, storage }) => {
+  const registry = '/v2/e/';
+  const listing = await fileRequest(page, registry);
+  expect(listing.status).toBe(200);
+  expect(JSON.parse(Buffer.from(listing.bytes))).toEqual([{ name: 'mount', slug: 'mount' }]);
+  expect(await fileRequest(page, registry, 'HEAD')).toMatchObject({ status: 200, bytes: [] });
+  expect(await fileRequest(page, registry, 'DELETE')).toMatchObject({
+    status: 405, headers: { allow: 'GET, HEAD' },
+  });
+  const bare = storage.root.slice(0, -1);
+  expect((await fileRequest(page, bare, 'PUT', 'x')).status).toBe(400);
+  const response = await page.goto(bare);
+  expect((await response.request().redirectedFrom().response()).status()).toBe(301);
+  expect(new URL(page.url()).pathname).toBe(storage.root);
+  expect((await page.goto(registry + '@gone/notes.html')).status()).toBe(404);
+  await expect(page.locator('#name')).toHaveText('@gone');
+  await page.getByRole('link', { name: 'Return to external directories' }).click();
+  await expect(page.getByRole('link', { name: 'mount', exact: true })).toBeVisible();
+});
+
+test('denied API requests cannot read or change native files', async ({ page, storage }) => {
+  const file = path.join(storage.directory, 'private.html');
+  await fs.writeFile(file, 'original');
+  const [worker] = page.context().serviceWorkers();
+  await worker.evaluate(() => {
+    FileSystemDirectoryHandle.prototype.queryPermission = async () => 'denied';
+  });
+  for (const method of ['GET', 'PUT', 'DELETE']) {
+    const response = await fileRequest(page, storage.root + 'private.html', method, method === 'PUT' ? 'x' : undefined);
+    expect(response).toMatchObject({ status: 403, bytes: [] });
+  }
+  expect(await fs.readFile(file, 'utf8')).toBe('original');
+});
+
+test('attaching same-name and non-Latin directories keeps each bookmark distinct', async ({ page, storage }) => {
+  await page.goto('/v2/e/');
+  for (const name of ['mount', '筆記']) {
+    // Substitute only the picker. OPFS supplies distinct, serializable directory handles.
+    await page.evaluate(name => {
+      window.showDirectoryPicker = async () => (await navigator.storage.getDirectory())
+        .getDirectoryHandle(name, { create: true });
+    }, name);
+    await Promise.all([
+      page.waitForEvent('load'),
+      page.getByRole('button', { name: 'Attach Directory' }).click(),
+    ]);
+  }
+  const listing = await fileRequest(page, '/v2/e/');
+  expect(JSON.parse(Buffer.from(listing.bytes))).toEqual(expect.arrayContaining([
+    { name: 'mount', slug: 'mount' },
+    { name: 'mount', slug: 'mount-2' },
+    { name: '筆記', slug: 'directory' },
+  ]));
+  for (const slug of ['mount', 'mount-2', 'directory']) {
+    expect((await fileRequest(page, '/v2/e/@' + slug + '/note', 'PUT', slug)).status).toBe(200);
+  }
+  await page.reload();
+  for (const slug of ['mount', 'mount-2', 'directory']) {
+    const read = await fileRequest(page, '/v2/e/@' + slug + '/note');
+    expect(Buffer.from(read.bytes).toString()).toBe(slug);
+  }
+  expect(await fs.readFile(path.join(storage.directory, 'note'), 'utf8')).toBe('mount');
+  await page.getByRole('button', { name: 'Disconnect 筆記' }).click();
+  await expect(page.getByRole('link', { name: '筆記' })).toHaveCount(0);
+  expect((await fileRequest(page, '/v2/e/@directory/note')).status).toBe(404);
+});
