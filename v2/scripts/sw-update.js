@@ -1,5 +1,6 @@
 (function() {
-  if (!('serviceWorker' in navigator)) {
+  // Reloading a framed wiki on controllerchange would discard unsaved edits.
+  if (!('serviceWorker' in navigator) || document.body?.dataset.page === 'frame') {
     return;
   }
 

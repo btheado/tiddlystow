@@ -11,6 +11,15 @@ their existing URL slugs. The browser may ask for permission again.
 Only open trusted HTML and attach directories you trust. Stored HTML
 runs with the site's origin and can send requests to the worker.
 
+## Opening an external wiki in a frame
+
+Click a filename to open it directly. If switching apps causes your browser
+to lose folder permission, try **Open in frame** beside the filename.
+For example, `frame/e/@wikis/notes.html` keeps the folder handle in the
+outer page while the wiki loads and saves at `e/@wikis/notes.html`.
+The browser tab may show a different title and icon. Permalinks and
+permaviews inside the wiki may leave the address bar unchanged.
+
 ## HTTP interface
 
 Use `fetch` from a page controlled by the worker. Paths are relative to its

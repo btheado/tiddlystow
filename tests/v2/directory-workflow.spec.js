@@ -21,6 +21,7 @@ test('creates nested directories and opens a wiki with an encoded filename', asy
   await expect(page).toHaveURL(parent);
   await page.getByRole('link', { name: 'Notes/', exact: true }).click();
   await expect(page).toHaveURL(directory);
+  await expect(page.getByRole('link', { name: /Open in frame/ })).toHaveCount(storage.directory ? 1 : 0);
   await page.getByRole('link', { name, exact: true }).click();
   await expect(page).toHaveURL(url);
   await expect(page.getByRole('heading', { name: 'Project notes' })).toBeVisible();

@@ -21,7 +21,14 @@
     </form>
   </section>
 </div>
-<ul class="file-items"></ul>
+<ul class="file-items" data-base="{{base}}"></ul>
+<details hidden>
+  <summary>Why open a file in a frame?</summary>
+  <p>If your browser loses folder access when you switch apps, try “Open in frame”.
+    It keeps the folder handle open while you use the wiki.</p>
+  <p>Use the filename link for normal use. In a frame, the tab title and icon may
+    differ, and TiddlyWiki permalinks and permaviews may leave the address bar unchanged.</p>
+</details>
 <template>
   <li class="file-item">
     <div class="file-info"><a class="file-link"></a> <span class="file-size"></span></div>

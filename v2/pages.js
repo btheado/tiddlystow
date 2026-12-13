@@ -1,6 +1,7 @@
-// Optional presentation and offline assets. Only intercept known static URLs.
-const cacheName = 'stow:' + self.registration.scope + ':2';
+// Optional presentation, framed navigations and offline assets.
+const cacheName = 'stow:' + self.registration.scope + ':3';
 const pages = {
+  frame: ['Mounted file', 'frame'],
   directory: ['File Directory', 'directory-list'],
   mounts: ['External Directories', 'directory-list'],
   wiki: ['Create TiddlyWiki', 'wiki-creator'],
@@ -12,7 +13,7 @@ const assets = [
   './', 'index.html', 'manifest.json', 'idbKeyval.js', 'mounts.js',
   '../favicon.ico', '../android-chrome-192x192.png', '../android-chrome-512x512.png',
   ...['layout', ...Object.keys(pages)].map(name => 'pages/' + name + '.html'),
-  ...['sw-update', 'wiki-creator', 'directory-list', 'nativefs', 'opfs'].map(name => 'styles/' + name + '.css'),
+  ...['sw-update', 'wiki-creator', 'directory-list', 'nativefs', 'opfs', 'frame'].map(name => 'styles/' + name + '.css'),
   ...['sw-update', 'wiki-creator', 'pages'].map(name => 'scripts/' + name + '.js')
 ].map(path => new URL(path, self.registration.scope).href);
 
@@ -30,9 +31,24 @@ async function asset(request) {
   }
 }
 
+const frameRoot = new URL('frame/e/', self.registration.scope);
+
+function framePage(url) {
+  const path = url.pathname.slice(frameRoot.pathname.length);
+  const match = /^@([a-z0-9-]+)\/(?:[^/]+\/)*[^/]+\.x?html?$/i.exec(path);
+  if (!match) return empty(404);
+  const file = new URL('e/' + path, self.registration.scope);
+  file.search = url.search;
+  return renderPage('frame', { key: storageKey('e'), slug: match[1], fileUrl: file.href });
+}
+
 self.addEventListener('fetch', event => {
-  if (event.request.method === 'GET' && assets.includes(event.request.url)) {
-    event.respondWith(asset(event.request));
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  if (request.mode === 'navigate' && request.url.startsWith(frameRoot.href)) {
+    event.respondWith(framePage(new URL(request.url)));
+  } else if (assets.includes(request.url)) {
+    event.respondWith(asset(request));
   }
 });
 

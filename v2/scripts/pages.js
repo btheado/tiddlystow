@@ -98,6 +98,15 @@ async function directoryPage() {
       continue;
     }
     item.querySelector('.file-size').textContent = '(' + size.toLocaleString() + ' B)';
+    if (data.mount && /\.x?html?$/i.test(name)) {
+      const base = select('ul').dataset.base;
+      const link = document.createElement('a');
+      link.href = base + 'frame/' + item.querySelector('.file-link').href.slice(base.length);
+      link.textContent = 'Open in frame';
+      link.ariaDescription = name;
+      item.querySelector('.file-actions').prepend(link);
+      select('details').hidden = false;
+    }
     const download = item.querySelector('.download-btn');
     download.ariaLabel = 'Export ' + name;
     on(download, async () => {
@@ -127,6 +136,24 @@ async function directoryPage() {
     });
   } else if (data.notice && await idbKeyval.get(data.notice) && !await navigator.storage.persisted?.()) {
     select('.warning-message').hidden = false;
+  }
+}
+
+// Keep the handle reachable in the outer window across Android app switches.
+let mountedDirectoryHandle;
+
+async function openFrame() {
+  const status = select('[role=status]');
+  try {
+    const mounts = await readMounts(data.key);
+    mountedDirectoryHandle = mounts.find(m => m.slug === data.slug)?.handle;
+    if (!mountedDirectoryHandle) throw new Error('The folder is no longer attached.');
+    const frame = document.createElement('iframe');
+    frame.title = 'Mounted file';
+    frame.src = data.fileUrl + location.hash;
+    status.replaceWith(frame);
+  } catch (error) {
+    status.textContent = String(error);
   }
 }
 
@@ -164,6 +191,7 @@ function persistPage() {
 }
 
 switch (document.body.dataset.page) {
+  case 'frame': openFrame(); break;
   case 'mounts': mountsPage(); break;
   case 'directory': directoryPage(); break;
   case 'permission': permissionPage(); break;

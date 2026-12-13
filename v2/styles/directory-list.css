@@ -159,8 +159,23 @@ a.btn {
 }
 
 .file-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
   margin-left: 10px;
+}
+
+.file-actions a {
+  font-size: 14px;
+}
+
+details {
+  margin: 12px 0;
+}
+
+summary {
+  cursor: pointer;
 }
 
 .create-form-single-action {
@@ -194,6 +209,20 @@ a.btn {
 }
 
 @media (max-width: 600px) {
+  .file-item {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .file-actions {
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
+
+  .file-actions button {
+    margin-top: 0;
+  }
+
   .create-actions {
     grid-template-columns: 1fr;
   }

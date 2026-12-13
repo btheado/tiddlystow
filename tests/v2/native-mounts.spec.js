@@ -2,7 +2,7 @@ const { test, expect, fileRequest } = require('./fixtures');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-test('the directory permission page shows unsuccessful requests and reloads on grant', async ({ page, storage }) => {
+async function promptOnce(page) {
   // Show the permission page once, then let the real grant serve the directory on reload.
   const [worker] = page.context().serviceWorkers();
   await worker.evaluate(() => {
@@ -11,6 +11,10 @@ test('the directory permission page shows unsuccessful requests and reloads on g
       return 'prompt';
     };
   });
+}
+
+test('the directory permission page shows unsuccessful requests and reloads on grant', async ({ page, storage }) => {
+  await promptOnce(page);
   await fs.writeFile(path.join(storage.directory, 'existing.html'), 'from disk');
   await page.goto(storage.root);
   await page.evaluate(() => {
@@ -142,4 +146,69 @@ test('attaching same-name and non-Latin directories keeps each bookmark distinct
   await page.getByRole('button', { name: 'Disconnect 筆記' }).click();
   await expect(page.getByRole('link', { name: '筆記' })).toHaveCount(0);
   expect((await fileRequest(page, '/v2/e/@directory/note')).status).toBe(404);
+});
+
+test('external HTML has a separate frame link that works offline and saves to the original file', async ({ page, storage, server }) => {
+  const name = 'Notes #1%.html';
+  const folder = storage.root + 'sub/';
+  const direct = folder + encodeURIComponent(name);
+  const framed = direct.replace('/v2/', '/v2/frame/');
+  const file = path.join(storage.directory, 'sub', name);
+  await fs.mkdir(path.dirname(file));
+  await fs.writeFile(file, '<h1>Original</h1>');
+  await fs.writeFile(path.join(storage.directory, 'sub', 'image.png'), '');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(folder);
+  await expect(page.getByRole('link', { name, exact: true })).toHaveJSProperty('href', new URL(direct, page.url()).href);
+  const link = page.getByRole('link', { name: /Open in frame/ });
+  await expect(link).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.locator('summary').click();
+  await expect(page.locator('details p').first()).toBeVisible();
+  await server.stop();
+  await link.click();
+  await expect(page).toHaveURL(framed);
+  const wiki = page.frameLocator('iframe');
+  await expect(wiki.getByRole('heading')).toHaveText('Original');
+  expect(await page.evaluate(async () => {
+    const [mount] = await readMounts(data.key);
+    return mountedDirectoryHandle.isSameEntry(mount.handle);
+  })).toBe(true);
+  const suffix = '?view=all#Notes';
+  await page.goto(framed + suffix);
+  await expect(wiki.getByRole('heading')).toHaveText('Original');
+  const frame = page.frame({ url: new URL(direct + suffix, page.url()).href });
+  expect((await fileRequest(frame, frame.url(), 'PUT', 'saved from frame')).status).toBe(200);
+  expect(await fs.readFile(file, 'utf8')).toBe('saved from frame');
+});
+
+test('a bookmarked frame can regain permission and reports a disconnected folder', async ({ page, storage }) => {
+  const url = '/v2/frame/e/@mount/notes.html';
+  await fs.writeFile(path.join(storage.directory, 'notes.html'), '<h1>Notes</h1>');
+  await promptOnce(page);
+  await page.goto(url);
+  const wiki = page.frameLocator('iframe');
+  await wiki.getByRole('button', { name: 'Request directory permission' }).click();
+  await expect(wiki.getByRole('heading')).toHaveText('Notes');
+  await expect(page).toHaveURL(url);
+  expect((await fileRequest(page, storage.root, 'DELETE')).status).toBe(204);
+  await page.reload();
+  await expect(page.getByRole('status')).toContainText('no longer attached');
+});
+
+test('a framed edit survives worker activation in another tab', async ({ page, storage, server }) => {
+  await fs.writeFile(path.join(storage.directory, 'notes.html'), '<textarea></textarea>');
+  await page.goto('/v2/frame/e/@mount/notes.html');
+  const editor = page.frameLocator('iframe').getByRole('textbox');
+  await editor.fill('unsaved edit');
+  const other = await page.context().newPage();
+  await other.goto(storage.root);
+  server.updateWorker();
+  await page.evaluate(() => {
+    navigator.serviceWorker.addEventListener('controllerchange', () => window.changed = true);
+  });
+  await other.evaluate(async () => (await navigator.serviceWorker.ready).update());
+  await other.getByRole('button', { name: 'Update now' }).click();
+  await page.waitForFunction(() => window.changed);
+  await expect(editor).toHaveValue('unsaved edit');
 });
