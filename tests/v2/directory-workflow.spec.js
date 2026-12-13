@@ -76,3 +76,15 @@ test('Create Wiki round-trips URL-sensitive filename characters', async ({ page,
   await expect(page).toHaveURL(url);
   await expect(page.getByRole('heading', { name: 'Special filename' })).toBeVisible();
 });
+
+test('the breadcrumb house links home from directories and the mount list', async ({ page, storage }) => {
+  const paths = [storage.root];
+  if (storage.directory) paths.push('/v2/e/');
+  for (const path of paths) {
+    await page.goto(path);
+    const home = page.getByRole('link', { name: 'Home', exact: true });
+    await expect(home).toHaveText('⌂');
+    await home.click();
+    await expect(page).toHaveURL('/v2/');
+  }
+});

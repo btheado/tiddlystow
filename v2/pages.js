@@ -1,5 +1,5 @@
 // Optional presentation and offline assets. Only intercept known static URLs.
-const cacheName = 'stow:' + self.registration.scope + ':1';
+const cacheName = 'stow:' + self.registration.scope + ':2';
 const pages = {
   directory: ['File Directory', 'directory-list'],
   mounts: ['External Directories', 'directory-list'],

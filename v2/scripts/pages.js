@@ -28,6 +28,7 @@ function row(name, path) {
 }
 
 function mountsPage() {
+  breadcrumbs();
   on(select('#attachDirectoryButton'), async () => {
     const handle = await showDirectoryPicker({ mode: 'readwrite' });
     await editMounts(data.key, list => addMount(list, handle));
@@ -46,16 +47,22 @@ function mountsPage() {
 }
 
 function breadcrumbs() {
-  const labels = ['Home', 'root'];
+  const labels = ['⌂', 'root'];
   if (data.mount) labels.push(data.mount);
-  labels.push(...data.parts);
+  if (data.parts) labels.push(...data.parts);
   const nav = select('nav');
   labels.forEach((label, index) => {
     const depth = labels.length - index - 1;
     const crumb = document.createElement(depth ? 'a' : 'span');
     if (depth) crumb.href = '../'.repeat(depth);
     crumb.textContent = label;
-    if (index) nav.append(' / ');
+    if (index === 0) {
+      crumb.className = 'breadcrumb-home';
+      crumb.setAttribute('aria-label', 'Home');
+      crumb.title = 'Home';
+    } else {
+      nav.append(' / ');
+    }
     nav.append(crumb);
   });
 }
